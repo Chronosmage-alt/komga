@@ -55,6 +55,9 @@ jobs:
       - name: Publish to GitHub Container Registry
         run: |
           tags=(-t "$IMAGE:sha-$GITHUB_SHA")
+          if [[ "$GITHUB_REF" == "refs/heads/dev" ]]; then
+            tags+=(-t "$IMAGE:dev")
+          fi
           if [[ "$GITHUB_REF" == "refs/heads/${{ github.event.repository.default_branch }}" ]]; then
             tags+=(-t "$IMAGE:latest")
           fi
