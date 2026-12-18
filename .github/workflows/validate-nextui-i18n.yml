@@ -9,6 +9,7 @@ on:
       - '.github/workflows/validate-nextui-i18n.yml'
       - 'next-ui/i18n/*'
     branches-ignore:
+      - 'dev'
       - 'dependabot/**'
   workflow_dispatch:
 

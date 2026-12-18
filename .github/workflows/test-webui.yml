@@ -11,6 +11,7 @@ on:
       - 'komga-webui/**'
       - '!komga-webui/src/locales/*'
     branches-ignore:
+      - 'dev'
       - 'dependabot/**'
   workflow_dispatch:
 

@@ -39,7 +39,7 @@ Flyway adds three library columns, disposable mapping tables, invalidation trigg
 
 ## Docker
 
-Enable Actions in the fork and allow its GitHub token to write packages. Run **Fork Docker image** manually or push to dev, main or master. The workflow builds both interfaces, runs selected backend tests, packages the Spring Boot jar and builds the upstream Docker template for linux/amd64 and linux/arm64. It publishes `ghcr.io/<lowercase-owner>/<lowercase-repo>:sha-<full-commit>`. Only the default branch also updates latest. Sign in to GHCR for a private package.
+Enable Actions in the fork and allow its GitHub token to write packages. Run **Fork Docker image** manually or push to dev, main or master. The workflow builds both interfaces in parallel, reuses unchanged frontend builds, runs selected Linux backend tests and packages the upstream Docker template for linux/amd64 (UGREEN DXP4800 Pro). It publishes `ghcr.io/<lowercase-owner>/<lowercase-repo>:sha-<full-commit>`. The dev branch updates `ghcr.io/chronosmage-alt/komga:dev`. Only the default branch updates latest. Sign in to GHCR for a private package.
 
 Replace just the image in your existing Compose service. Keep the same user, port 25600, environment and mounts. A minimal example follows.
 

@@ -21,6 +21,7 @@ on:
       - 'gradle/**'
       - '!komga-tray/src/main/resources/org/gotson/komga/*'
     branches-ignore:
+      - 'dev'
       - 'dependabot/**'
   workflow_dispatch:
 
@@ -29,7 +30,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     strategy:
       matrix:
-        os: [ ubuntu-latest, macos-latest, windows-latest ]
+        os: [ ubuntu-latest ]
       fail-fast: false
     name: Test Komga - ${{ matrix.os }}
     steps:
