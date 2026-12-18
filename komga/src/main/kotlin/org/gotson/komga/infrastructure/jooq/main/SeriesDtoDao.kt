@@ -140,18 +140,19 @@ class SeriesDtoDao(
     val (conditions, joins) = SeriesSearchHelper(context).toCondition(search.condition)
     val conditionsRefined = conditions.and(search.regexSearch?.let { it.second.toColumn().likeRegex(it.first) } ?: DSL.noCondition())
 
-    val seriesIds = luceneHelper.searchEntitiesIds(search.fullTextSearch, LuceneEntity.Series)
+    val catalog = ReaderTables(dslRW)
+    val seriesIds = catalog.seriesIds(luceneHelper.searchEntitiesIds(search.fullTextSearch, LuceneEntity.Series))
     val searchCondition = s.ID.inOrNoCondition(seriesIds)
 
     val firstChar = lower(substring(d.TITLE_SORT, 1, 1))
     return dslRO
       .select(firstChar, count())
-      .from(s)
+      .from(catalog.series)
       .leftJoin(d)
       .on(s.ID.eq(d.SERIES_ID))
       .leftJoin(bma)
       .on(s.ID.eq(bma.SERIES_ID))
-      .leftJoin(rs)
+      .leftJoin(catalog.seriesProgress)
       .on(s.ID.eq(rs.SERIES_ID))
       .and(readProgressConditionSeries(context.userId))
       .apply {
@@ -159,7 +160,7 @@ class SeriesDtoDao(
           when (join) {
             is RequiredJoin.Collection -> {
               val csAlias = csAlias(join.collectionId)
-              leftJoin(csAlias).on(s.ID.eq(csAlias.SERIES_ID).and(csAlias.COLLECTION_ID.eq(join.collectionId)))
+              leftJoin(catalog.collection(csAlias)).on(s.ID.eq(csAlias.SERIES_ID).and(csAlias.COLLECTION_ID.eq(join.collectionId)))
             }
             // always joined
             is RequiredJoin.ReadProgress -> Unit
@@ -182,26 +183,30 @@ class SeriesDtoDao(
   override fun findByIdOrNull(
     seriesId: String,
     userId: String,
-  ): SeriesDto? =
-    dslRO
-      .selectBase(userId)
-      .where(s.ID.eq(seriesId))
+  ): SeriesDto? {
+    val catalog = ReaderTables(dslRW)
+    val root = catalog.seriesIds(listOf(seriesId))!!.single()
+    return dslRO
+      .selectBase(userId, catalog)
+      .where(s.ID.eq(root))
       .groupBy(*groupFields)
       .fetchAndMap(dslRO)
       .firstOrNull()
+  }
 
   private fun DSLContext.selectBase(
     userId: String,
+    catalog: ReaderTables,
     joins: Set<RequiredJoin> = emptySet(),
   ): SelectOnConditionStep<Record> =
     this
       .select(*groupFields)
-      .from(s)
+      .from(catalog.series)
       .leftJoin(d)
       .on(s.ID.eq(d.SERIES_ID))
       .leftJoin(bma)
       .on(s.ID.eq(bma.SERIES_ID))
-      .leftJoin(rs)
+      .leftJoin(catalog.seriesProgress)
       .on(s.ID.eq(rs.SERIES_ID))
       .and(readProgressConditionSeries(userId))
       .apply {
@@ -209,7 +214,7 @@ class SeriesDtoDao(
           when (join) {
             is RequiredJoin.Collection -> {
               val csAlias = csAlias(join.collectionId)
-              leftJoin(csAlias).on(s.ID.eq(csAlias.SERIES_ID).and(csAlias.COLLECTION_ID.eq(join.collectionId)))
+              leftJoin(catalog.collection(csAlias)).on(s.ID.eq(csAlias.SERIES_ID).and(csAlias.COLLECTION_ID.eq(join.collectionId)))
             }
             // always joined
             is RequiredJoin.ReadProgress -> Unit
@@ -230,7 +235,8 @@ class SeriesDtoDao(
     joins: Set<RequiredJoin> = emptySet(),
     searchTerm: String? = null,
   ): Page<SeriesDto> {
-    val seriesIds = luceneHelper.searchEntitiesIds(searchTerm, LuceneEntity.Series)
+    val catalog = ReaderTables(dslRW)
+    val seriesIds = catalog.seriesIds(luceneHelper.searchEntitiesIds(searchTerm, LuceneEntity.Series))
     val searchCondition = s.ID.inOrNoCondition(seriesIds)
 
     val orderBy =
@@ -253,7 +259,7 @@ class SeriesDtoDao(
         emptyList()
       else
         dslRO
-          .selectBase(userId, joins)
+          .selectBase(userId, catalog, joins)
           .where(conditions)
           .and(searchCondition)
           .orderBy(orderBy)
@@ -266,12 +272,12 @@ class SeriesDtoDao(
       else
         dslRO
           .select(countDistinct(s.ID))
-          .from(s)
+          .from(catalog.series)
           .leftJoin(d)
           .on(s.ID.eq(d.SERIES_ID))
           .leftJoin(bma)
           .on(s.ID.eq(bma.SERIES_ID))
-          .leftJoin(rs)
+          .leftJoin(catalog.seriesProgress)
           .on(s.ID.eq(rs.SERIES_ID))
           .and(readProgressConditionSeries(userId))
           .apply {
@@ -279,7 +285,7 @@ class SeriesDtoDao(
               when (join) {
                 is RequiredJoin.Collection -> {
                   val csAlias = csAlias(join.collectionId)
-                  leftJoin(csAlias).on(s.ID.eq(csAlias.SERIES_ID).and(csAlias.COLLECTION_ID.eq(join.collectionId)))
+                  leftJoin(catalog.collection(csAlias)).on(s.ID.eq(csAlias.SERIES_ID).and(csAlias.COLLECTION_ID.eq(join.collectionId)))
                 }
                 // always joined
                 is RequiredJoin.ReadProgress -> Unit

@@ -25,6 +25,9 @@ class LibraryUpdateDto {
   val importLocalArtwork: Boolean? = null
   val importBarcodeIsbn: Boolean? = null
 
+  val mergeDuplicateSeries: Boolean? = null
+  val mergeSourcePriority: String? = null
+  val mergeSeriesRules: String? = null
   val scanForceModifiedTime: Boolean? = null
   val scanInterval: ScanIntervalDto? = null
   val scanOnStartup: Boolean? = null

@@ -112,8 +112,10 @@ class BookDtoDao(
   ): Page<BookDto> {
     requireNotNull(context.userId) { "Missing userId in search context" }
 
-    val (conditions, joins) = BookSearchHelper(context).toCondition(search.condition)
-    return findAll(conditions, context.userId, pageable, search.fullTextSearch, joins)
+    val reader = ReaderTables(dslRW)
+    val (conditions, joins) = BookSearchHelper(context) { reader.seriesIds(listOf(it))!!.single() }.toCondition(search.condition)
+    val catalog = if (joins.any { it is RequiredJoin.ReadList }) ReaderTables(dslRW, false) else reader
+    return findAll(conditions, context.userId, pageable, search.fullTextSearch, joins, catalog)
   }
 
   private fun findAll(
@@ -122,8 +124,9 @@ class BookDtoDao(
     pageable: Pageable,
     searchTerm: String?,
     joins: Set<RequiredJoin>,
+    catalog: ReaderTables,
   ): Page<BookDto> {
-    val bookIds = luceneHelper.searchEntitiesIds(searchTerm, LuceneEntity.Book)
+    val bookIds = catalog.bookIds(luceneHelper.searchEntitiesIds(searchTerm, LuceneEntity.Book))
 
     val orderBy =
       pageable.sort.mapNotNull {
@@ -153,7 +156,7 @@ class BookDtoDao(
           emptyList()
         else
           dsl
-            .selectBase(userId, joins)
+            .selectBase(userId, joins, catalog)
             .where(conditions)
             .and(searchCondition)
             .orderBy(orderBy)
@@ -167,12 +170,12 @@ class BookDtoDao(
           dsl.fetchCount(
             dsl
               .select(b.ID)
-              .from(b)
+              .from(catalog.books)
               .leftJoin(m)
               .on(b.ID.eq(m.BOOK_ID))
-              .leftJoin(d)
+              .leftJoin(catalog.metadata)
               .on(b.ID.eq(d.BOOK_ID))
-              .leftJoin(r)
+              .leftJoin(catalog.progress)
               .on(b.ID.eq(r.BOOK_ID))
               .and(readProgressCondition(userId))
               .leftJoin(sd)
@@ -214,12 +217,15 @@ class BookDtoDao(
   override fun findByIdOrNull(
     bookId: String,
     userId: String,
-  ): BookDto? =
-    dslRO
-      .selectBase(userId)
-      .where(b.ID.eq(bookId))
+  ): BookDto? {
+    val catalog = ReaderTables(dslRW)
+    val winner = catalog.bookIds(listOf(bookId))!!.single()
+    return dslRO
+      .selectBase(userId, catalog = catalog)
+      .where(b.ID.eq(winner))
       .fetchAndMap(dslRO)
       .firstOrNull()
+  }
 
   override fun findPreviousInSeriesOrNull(
     bookId: String,
@@ -308,19 +314,21 @@ class BookDtoDao(
     userId: String,
     next: Boolean,
   ): BookDto? {
+    val catalog = ReaderTables(dslRW)
+    val winner = catalog.bookIds(listOf(bookId))!!.single()
     val record =
       dslRO
         .select(b.SERIES_ID, d.NUMBER_SORT)
-        .from(b)
-        .leftJoin(d)
+        .from(catalog.books)
+        .leftJoin(catalog.metadata)
         .on(b.ID.eq(d.BOOK_ID))
-        .where(b.ID.eq(bookId))
-        .fetchOne()!!
+        .where(b.ID.eq(winner))
+        .fetchOne() ?: return null
     val seriesId = record.get(0, String::class.java)
     val numberSort = record.get(1, Float::class.java)
 
     return dslRO
-      .selectBase(userId)
+      .selectBase(userId, catalog = catalog)
       .where(b.SERIES_ID.eq(seriesId))
       .orderBy(d.NUMBER_SORT.let { if (next) it.asc() else it.desc() })
       .seek(numberSort)
@@ -393,6 +401,7 @@ class BookDtoDao(
   private fun DSLContext.selectBase(
     userId: String,
     joins: Set<RequiredJoin> = emptySet(),
+    catalog: ReaderTables = ReaderTables(dslRW, false),
   ): SelectOnConditionStep<Record> {
     val selectFields =
       listOf(
@@ -405,12 +414,12 @@ class BookDtoDao(
 
     return this
       .select(selectFields)
-      .from(b)
+      .from(catalog.books)
       .leftJoin(m)
       .on(b.ID.eq(m.BOOK_ID))
-      .leftJoin(d)
+      .leftJoin(catalog.metadata)
       .on(b.ID.eq(d.BOOK_ID))
-      .leftJoin(r)
+      .leftJoin(catalog.progress)
       .on(b.ID.eq(r.BOOK_ID))
       .and(readProgressCondition(userId))
       .leftJoin(sd)

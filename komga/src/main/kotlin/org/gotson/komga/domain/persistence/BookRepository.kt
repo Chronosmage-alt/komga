@@ -65,6 +65,8 @@ interface BookRepository {
     userId: String,
   ): String?
 
+  fun findReaderIdsBySeriesId(seriesId: String): Collection<String>
+
   fun findAllIdsBySeriesId(seriesId: String): Collection<String>
 
   fun findAllIdsByLibraryId(libraryId: String): Collection<String>

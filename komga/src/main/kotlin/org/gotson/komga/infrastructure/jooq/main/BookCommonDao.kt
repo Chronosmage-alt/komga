@@ -37,14 +37,15 @@ class BookCommonDao(
     filterOnLibraryIds: Collection<String>?,
     selectFields: Array<Field<*>>,
   ): Triple<SelectConditionStep<Record>, Field<LocalDateTime>, SelectJoinStep<Record1<LocalDateTime>>> {
+    val catalog = ReaderTables(dslRW)
     // On Deck books are the first unread book in a series that has at least one book read, but is not in progress
     // cteSeries will return On Deck series
     val cteSeries =
       name("cte_series")
         .asMaterialized(
           select(s.ID, rs.MOST_RECENT_READ_DATE)
-            .from(s)
-            .innerJoin(rs)
+            .from(catalog.series)
+            .innerJoin(catalog.seriesProgress)
             .on(s.ID.eq(rs.SERIES_ID).and(rs.USER_ID.eq(userId)))
             .innerJoin(sd)
             .on(s.ID.eq(sd.SERIES_ID))
@@ -64,10 +65,10 @@ class BookCommonDao(
             cteBooksFieldBookId,
             cteBooksFieldSeriesId,
             cteBooksFieldNumberSort,
-          ).from(b)
-            .innerJoin(d)
+          ).from(catalog.books)
+            .innerJoin(catalog.metadata)
             .on(b.ID.eq(d.BOOK_ID))
-            .leftJoin(r)
+            .leftJoin(catalog.progress)
             .on(b.ID.eq(r.BOOK_ID))
             .and(r.USER_ID.eq(userId))
             .where(r.COMPLETED.isNull)
@@ -106,11 +107,11 @@ class BookCommonDao(
                     .and(b1.field(cteBooksFieldBookId)!!.gt(b2.field(cteBooksFieldBookId))),
                 ),
             ),
-        ).innerJoin(b)
+        ).innerJoin(catalog.books)
         .on(b1.field(cteBooksFieldBookId)!!.eq(b.ID))
         .innerJoin(m)
         .on(b.ID.eq(m.BOOK_ID))
-        .innerJoin(d)
+        .innerJoin(catalog.metadata)
         .on(b.ID.eq(d.BOOK_ID))
         .innerJoin(sd)
         .on(b.SERIES_ID.eq(sd.SERIES_ID))

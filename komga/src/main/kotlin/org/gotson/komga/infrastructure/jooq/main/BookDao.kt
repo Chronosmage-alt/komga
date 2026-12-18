@@ -245,6 +245,12 @@ class BookDao(
       .limit(1)
       .fetchOne(b.ID)
 
+  override fun findReaderIdsBySeriesId(seriesId: String): Collection<String> {
+    val catalog = ReaderTables(dslRW)
+    val root = catalog.seriesIds(listOf(seriesId))!!.single()
+    return dslRO.select(b.ID).from(catalog.books).where(b.SERIES_ID.eq(root)).fetch(b.ID)
+  }
+
   override fun findAllIdsBySeriesId(seriesId: String): Collection<String> =
     dslRO
       .select(b.ID)

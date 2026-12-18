@@ -209,7 +209,7 @@ class SeriesLifecycle(
   ) {
     val bookIds =
       bookRepository
-        .findAllIdsBySeriesId(seriesId)
+        .findReaderIdsBySeriesId(seriesId)
         .filter { bookId ->
           val readProgress = readProgressRepository.findByBookIdAndUserIdOrNull(bookId, user.id)
           readProgress == null || !readProgress.completed
@@ -228,7 +228,7 @@ class SeriesLifecycle(
     seriesId: String,
     user: KomgaUser,
   ) {
-    val bookIds = bookRepository.findAllIdsBySeriesId(seriesId)
+    val bookIds = bookRepository.findReaderIdsBySeriesId(seriesId)
     val progresses = readProgressRepository.findAllByBookIdsAndUserId(bookIds, user.id)
     readProgressRepository.deleteByBookIdsAndUserId(bookIds, user.id)
 

@@ -7,6 +7,7 @@ import io.mockk.just
 import org.assertj.core.api.Assertions.assertThat
 import org.gotson.komga.application.query.UnpagedSorted
 import org.gotson.komga.domain.model.Author
+import org.gotson.komga.domain.model.BookSearch
 import org.gotson.komga.domain.model.KomgaUser
 import org.gotson.komga.domain.model.ReadProgress
 import org.gotson.komga.domain.model.ReadStatus
@@ -46,6 +47,7 @@ import java.time.LocalDateTime
 
 @SpringBootTest
 class SeriesDtoDaoTest(
+  @Autowired private val bookDtoDao: BookDtoDao,
   @Autowired private val seriesDtoDao: SeriesDtoDao,
   @Autowired private val bookRepository: BookRepository,
   @Autowired private val seriesRepository: SeriesRepository,
@@ -92,6 +94,75 @@ class SeriesDtoDaoTest(
     }
     libraryRepository.findAll().forEach {
       libraryLifecycle.deleteLibrary(it)
+    }
+  }
+
+  @Test
+  fun `merge across scans preserves physical books and progress`() {
+    fun edition(source: String, vararg names: String) =
+      seriesLifecycle.createSeries(makeSeries("Saga", library.id, java.net.URL("file:/data/$source/Saga/"))).also { series ->
+        seriesLifecycle.addBooks(series, names.map { makeBook(it, libraryId = library.id) })
+        seriesLifecycle.sortBooks(series)
+      }
+
+    val first = edition("Fire", "Ch. 1", "Chapter 3")
+    val second = edition("Comix", "Chapter 1.0", "Chapter 2.5")
+    val original = bookRepository.findAllBySeriesId(first.id).first { it.name == "Ch. 1" }
+    val alternate = bookRepository.findAllBySeriesId(second.id).first { it.name == "Chapter 1.0" }
+    readProgressRepository.save(ReadProgress(alternate.id, user.id, 5, true))
+    val page = PageRequest.of(0, 10)
+    assertThat(seriesDtoDao.findAll(page).totalElements).isEqualTo(2)
+    try {
+      libraryRepository.update(library.copy(mergeDuplicateSeries = true))
+      val merged = seriesDtoDao.findAll(SearchContext(user), page)
+      assertThat(merged.totalElements).isEqualTo(1)
+      assertThat(merged.content.single().booksCount).isEqualTo(3)
+      assertThat(merged.content.single().booksReadCount).isEqualTo(1)
+      val byAlias = BookSearch(SearchCondition.SeriesId(SearchOperator.Is(second.id)))
+      val books = bookDtoDao.findAll(byAlias, SearchContext(user), PageRequest.of(0, 2, Sort.by("metadata.numberSort")))
+      assertThat(books.totalElements).isEqualTo(3)
+      assertThat(books.content.map { it.metadata.number }).containsExactly("1", "2.5")
+      val next = bookDtoDao.findNextInSeriesOrNull(original.id, user.id)!!
+      assertThat(next.name).isEqualTo("Chapter 2.5")
+      assertThat(next.seriesId).isEqualTo(first.id)
+      assertThat(bookDtoDao.findPreviousInSeriesOrNull(next.id, user.id)?.id).isEqualTo(original.id)
+      seriesLifecycle.addBooks(second, listOf(makeBook("Chapter 4", libraryId = library.id)))
+      assertThat(seriesDtoDao.findAll(page).content.single().booksCount).isEqualTo(4)
+      libraryRepository.update(library.copy(mergeDuplicateSeries = true, mergeSourcePriority = "Comix"))
+      assertThat(bookDtoDao.findPreviousInSeriesOrNull(next.id, user.id)?.id).isEqualTo(alternate.id)
+      bookRepository.update(alternate.copy(deletedDate = LocalDateTime.now()))
+      assertThat(bookDtoDao.findPreviousInSeriesOrNull(next.id, user.id)?.id).isEqualTo(original.id)
+      assertThat(bookDtoDao.findByIdOrNull(original.id, user.id)?.readProgress?.completed).isTrue()
+      bookRepository.update(alternate)
+      libraryRepository.update(library.copy(mergeDuplicateSeries = true, mergeSeriesRules = "${second.id}=-"))
+      assertThat(seriesDtoDao.findAll(page).totalElements).isEqualTo(2)
+    } finally {
+      libraryRepository.update(library)
+    }
+    assertThat(seriesDtoDao.findAll(page).totalElements).isEqualTo(2)
+    assertThat(bookRepository.findAllBySeriesId(second.id)).hasSize(3)
+    assertThat(readProgressRepository.findByBookIdAndUserIdOrNull(alternate.id, user.id)?.completed).isTrue()
+  }
+
+  @Test
+  fun `merge manual aliases respects source language and keeps unknown extras`() {
+    fun edition(folder: String, title: String) =
+      seriesLifecycle.createSeries(makeSeries(title, library.id, java.net.URL("file:/data/$folder/$title/"))).also { series ->
+        seriesLifecycle.addBooks(series, listOf(makeBook("Extra", libraryId = library.id, url = java.net.URL("${series.url}extra.cbz"))))
+        seriesLifecycle.sortBooks(series)
+      }
+
+    val a = edition("Fire(EN)", "Saga")
+    val b = edition("Comix(EN)", "Alternative")
+    val c = edition("Fire(FR)", "Saga")
+    try {
+      val rules = listOf(a, b, c).joinToString("\n") { "${it.id}=group" }
+      libraryRepository.update(library.copy(mergeDuplicateSeries = true, mergeSeriesRules = rules))
+      val page = seriesDtoDao.findAll(PageRequest.of(0, 10))
+      assertThat(page.content.map { it.booksCount }).containsExactlyInAnyOrder(1, 2)
+      assertThat(page.content.map { it.id }).contains(c.id)
+    } finally {
+      libraryRepository.update(library)
     }
   }
 

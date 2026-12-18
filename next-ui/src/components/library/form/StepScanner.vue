@@ -104,6 +104,29 @@
           hide-details
         />
 
+        <a
+          v-if="model.id"
+          :href="`${ApiBaseUrl.slash}api/v1/libraries/${model.id}/merge-preview`"
+          target="_blank"
+          rel="noopener"
+          >Preview saved matches and series IDs (JSON)</a
+        >
+        <v-checkbox
+          v-model="model.mergeDuplicateSeries"
+          label="Merge duplicate series across folders"
+          hide-details
+        />
+        <v-text-field
+          v-if="model.mergeDuplicateSeries"
+          v-model="model.mergeSourcePriority"
+          label="Preferred source folders, comma-separated"
+        />
+        <v-textarea
+          v-if="model.mergeDuplicateSeries"
+          v-model="model.mergeSeriesRules"
+          label="Manual matches (one series ID = group per line, use - to exclude)"
+          rows="3"
+        />
         <v-checkbox
           v-model="model.scanForceModifiedTime"
           :label="
@@ -149,6 +172,7 @@
 </template>
 
 <script setup lang="ts">
+import { ApiBaseUrl } from '@/api/base'
 import { ScanIntervalValues, scanIntervalMessages } from '@/types/ScanInterval'
 import { useIntl } from 'vue-intl'
 import type { LibraryCreationDto } from '@/generated/openapi'
@@ -162,11 +186,14 @@ type LibraryCreationScanner = Pick<
   | 'scanEpub'
   | 'scanPdf'
   | 'emptyTrashAfterScan'
+  | 'mergeDuplicateSeries'
+  | 'mergeSourcePriority'
+  | 'mergeSeriesRules'
   | 'scanForceModifiedTime'
   | 'scanOnStartup'
 >
 
-const model = defineModel<LibraryCreationScanner>({ required: true })
+const model = defineModel<LibraryCreationScanner & { id?: string }>({ required: true })
 
 const intl = useIntl()
 

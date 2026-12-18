@@ -19,6 +19,7 @@ private val logger = KotlinLogging.logger {}
  */
 class BookSearchHelper(
   val context: SearchContext,
+  private val resolveSeries: (String) -> String = { it },
 ) {
   fun toCondition(searchCondition: SearchCondition.Book?): Pair<Condition, Set<RequiredJoin>> {
     val base = toCondition()
@@ -54,7 +55,11 @@ class BookSearchHelper(
 
       is SearchCondition.LibraryId -> searchCondition.operator.toCondition(Tables.BOOK.LIBRARY_ID) to emptySet()
 
-      is SearchCondition.SeriesId -> searchCondition.operator.toCondition(Tables.BOOK.SERIES_ID) to emptySet()
+      is SearchCondition.SeriesId ->
+        when (val operator = searchCondition.operator) {
+          is SearchOperator.Is -> Tables.BOOK.SERIES_ID.eq(resolveSeries(operator.value))
+          is SearchOperator.IsNot -> Tables.BOOK.SERIES_ID.ne(resolveSeries(operator.value))
+        } to emptySet()
 
       is SearchCondition.ReadListId ->
         when (searchCondition.operator) {

@@ -96,6 +96,9 @@ class LibraryDao(
       .set(l.IMPORT_MYLAR_SERIES, library.importMylarSeries)
       .set(l.IMPORT_LOCAL_ARTWORK, library.importLocalArtwork)
       .set(l.IMPORT_BARCODE_ISBN, library.importBarcodeIsbn)
+      .set(l.MERGE_DUPLICATE_SERIES, library.mergeDuplicateSeries)
+      .set(l.MERGE_SOURCE_PRIORITY, library.mergeSourcePriority)
+      .set(l.MERGE_SERIES_RULES, library.mergeSeriesRules)
       .set(l.SCAN_FORCE_MODIFIED_TIME, library.scanForceModifiedTime)
       .set(l.SCAN_CBX, library.scanCbx)
       .set(l.SCAN_PDF, library.scanPdf)
@@ -133,6 +136,9 @@ class LibraryDao(
       .set(l.IMPORT_MYLAR_SERIES, library.importMylarSeries)
       .set(l.IMPORT_LOCAL_ARTWORK, library.importLocalArtwork)
       .set(l.IMPORT_BARCODE_ISBN, library.importBarcodeIsbn)
+      .set(l.MERGE_DUPLICATE_SERIES, library.mergeDuplicateSeries)
+      .set(l.MERGE_SOURCE_PRIORITY, library.mergeSourcePriority)
+      .set(l.MERGE_SERIES_RULES, library.mergeSeriesRules)
       .set(l.SCAN_FORCE_MODIFIED_TIME, library.scanForceModifiedTime)
       .set(l.SCAN_CBX, library.scanCbx)
       .set(l.SCAN_PDF, library.scanPdf)
@@ -188,6 +194,9 @@ class LibraryDao(
       importMylarSeries = importMylarSeries,
       importLocalArtwork = importLocalArtwork,
       importBarcodeIsbn = importBarcodeIsbn,
+      mergeDuplicateSeries = mergeDuplicateSeries,
+      mergeSourcePriority = mergeSourcePriority,
+      mergeSeriesRules = mergeSeriesRules,
       scanForceModifiedTime = scanForceModifiedTime,
       scanCbx = scanCbx,
       scanPdf = scanPdf,

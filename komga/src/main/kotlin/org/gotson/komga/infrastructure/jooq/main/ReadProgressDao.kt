@@ -46,7 +46,8 @@ class ReadProgressDao(
     userId: String,
   ): ReadProgress? =
     dslRO
-      .selectFrom(r)
+      .select(*r.fields())
+      .from(ReaderTables(dslRW).progress)
       .where(r.BOOK_ID.eq(bookId).and(r.USER_ID.eq(userId)))
       .fetchOneInto(r)
       ?.toDomain()
@@ -130,8 +131,7 @@ class ReadProgressDao(
     bookId: String,
     userId: String,
   ) {
-    dslRW.deleteFrom(r).where(r.BOOK_ID.eq(bookId).and(r.USER_ID.eq(userId))).execute()
-    dslRW.aggregateSeriesProgress(listOf(bookId), userId)
+    deleteByBookIdsAndUserId(listOf(bookId), userId)
   }
 
   @Transactional
@@ -166,7 +166,10 @@ class ReadProgressDao(
     bookIds: Collection<String>,
     userId: String,
   ) {
-    dslRW.useTempTable(batchSize, bookIds) { dsl, tempTable ->
+    val copies = bookIds.chunked(500).flatMap { ids ->
+      dslRW.fetch("select MEMBER from MERGE_BOOK where WINNER in (${ids.joinToString { "?" }})", *ids.toTypedArray()).map { it.get(0).toString() }
+    }
+    dslRW.useTempTable(batchSize, (bookIds + copies).distinct()) { dsl, tempTable ->
       dsl
         .deleteFrom(r)
         .where(r.BOOK_ID.`in`(tempTable.selectTempStrings()))

@@ -810,7 +810,7 @@ class SeriesController(
   ): ResponseEntity<StreamingResponseBody> {
     contentRestrictionChecker.checkContentRestrictionSeries(principal.user, seriesId)
 
-    val books = bookRepository.findAllBySeriesId(seriesId)
+    val books = bookRepository.findReaderIdsBySeriesId(seriesId).mapNotNull(bookRepository::findByIdOrNull)
 
     val streamingResponse =
       StreamingResponseBody { responseStream: OutputStream ->

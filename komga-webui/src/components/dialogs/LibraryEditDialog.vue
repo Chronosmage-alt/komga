@@ -96,6 +96,12 @@
                         class="mx-4"
                       />
 
+                      <a v-if="library" :href="mergePreviewUrl" target="_blank" rel="noopener">
+                        Preview saved matches and series IDs (JSON)
+                      </a>
+                      <v-checkbox v-model="form.mergeDuplicateSeries" label="Merge duplicate series across folders" hide-details />
+                      <v-text-field v-if="form.mergeDuplicateSeries" v-model="form.mergeSourcePriority" label="Preferred source folders, comma-separated" />
+                      <v-textarea v-if="form.mergeDuplicateSeries" v-model="form.mergeSeriesRules" label="Manual matches (one series ID = group per line, use - to exclude)" rows="3" />
                       <v-checkbox
                         v-model="form.scanForceModifiedTime"
                         :label="$t('dialog.edit_library.field_scanner_force_directory_modified_time')"
@@ -442,6 +448,7 @@
 </template>
 
 <script lang="ts">
+import urls from '@/functions/urls'
 import FileBrowserDialog from '@/components/dialogs/FileBrowserDialog.vue'
 import Vue from 'vue'
 import {required} from 'vuelidate/lib/validators'
@@ -470,6 +477,9 @@ export default Vue.extend({
         importMylarSeries: true,
         importLocalArtwork: true,
         importBarcodeIsbn: false,
+        mergeDuplicateSeries: false,
+        mergeSourcePriority: '',
+        mergeSeriesRules: '',
         scanForceModifiedTime: false,
         scanInterval: ScanIntervalDto.EVERY_6H,
         scanOnStartup: false,
@@ -489,6 +499,9 @@ export default Vue.extend({
     }
   },
   computed: {
+    mergePreviewUrl(): string {
+      return this.library ? urls.origin + 'api/v1/libraries/' + this.library.id + '/merge-preview' : ''
+    },
     dialogTitle(): string {
       return this.library ? this.$t('dialog.edit_library.dialot_title_edit').toString() : this.$t('dialog.edit_library.dialog_title_add').toString()
     },
@@ -626,6 +639,9 @@ export default Vue.extend({
       this.form.importMylarSeries = library ? library.importMylarSeries : true
       this.form.importLocalArtwork = library ? library.importLocalArtwork : true
       this.form.importBarcodeIsbn = library ? library.importBarcodeIsbn : false
+      this.form.mergeDuplicateSeries = library ? library.mergeDuplicateSeries : false
+      this.form.mergeSourcePriority = library ? library.mergeSourcePriority : ''
+      this.form.mergeSeriesRules = library ? library.mergeSeriesRules : ''
       this.form.scanForceModifiedTime = library ? library.scanForceModifiedTime : false
       this.form.scanInterval = library ? library.scanInterval : ScanIntervalDto.EVERY_6H
       this.form.scanOnStartup = library ? library.scanOnStartup : false
@@ -663,6 +679,9 @@ export default Vue.extend({
           importMylarSeries: this.form.importMylarSeries,
           importLocalArtwork: this.form.importLocalArtwork,
           importBarcodeIsbn: this.form.importBarcodeIsbn,
+          mergeDuplicateSeries: this.form.mergeDuplicateSeries,
+          mergeSourcePriority: this.form.mergeSourcePriority,
+          mergeSeriesRules: this.form.mergeSeriesRules,
           scanForceModifiedTime: this.form.scanForceModifiedTime,
           scanInterval: this.form.scanInterval,
           scanOnStartup: this.form.scanOnStartup,

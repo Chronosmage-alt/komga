@@ -34,18 +34,20 @@ class ReadProgressDtoDao(
     seriesId: String,
     userId: String,
   ): TachiyomiReadProgressV2Dto {
+    val catalog = ReaderTables(dslRW)
+    val root = catalog.seriesIds(listOf(seriesId))!!.single()
     val numberSortReadProgress =
       dslRO
         .select(
           d.NUMBER_SORT,
           r.COMPLETED,
-        ).from(b)
-        .leftJoin(r)
+        ).from(catalog.books)
+        .leftJoin(catalog.progress)
         .on(b.ID.eq(r.BOOK_ID))
         .and(readProgressCondition(userId))
-        .leftJoin(d)
+        .leftJoin(catalog.metadata)
         .on(b.ID.eq(d.BOOK_ID))
-        .where(b.SERIES_ID.eq(seriesId))
+        .where(b.SERIES_ID.eq(root))
         .orderBy(d.NUMBER_SORT)
         .fetch()
         .toList()
@@ -53,13 +55,13 @@ class ReadProgressDtoDao(
     val maxNumberSort =
       dslRO
         .select(DSL.max(d.NUMBER_SORT))
-        .from(b)
-        .leftJoin(d)
+        .from(catalog.books)
+        .leftJoin(catalog.metadata)
         .on(b.ID.eq(d.BOOK_ID))
-        .where(b.SERIES_ID.eq(seriesId))
+        .where(b.SERIES_ID.eq(root))
         .fetchOne(DSL.max(d.NUMBER_SORT)) ?: 0F
 
-    val booksCount = getSeriesBooksCount(seriesId, userId)
+    val booksCount = getSeriesBooksCount(root, userId, catalog)
 
     return booksCountToDtoV2(booksCount, numberSortReadProgress.lastRead() ?: 0F, maxNumberSort)
   }
@@ -67,12 +69,13 @@ class ReadProgressDtoDao(
   private fun getSeriesBooksCount(
     seriesId: String,
     userId: String,
+    catalog: ReaderTables,
   ) = dslRO
     .select(countUnread.`as`(BOOKS_UNREAD_COUNT))
     .select(countRead.`as`(BOOKS_READ_COUNT))
     .select(countInProgress.`as`(BOOKS_IN_PROGRESS_COUNT))
-    .from(b)
-    .leftJoin(r)
+    .from(catalog.books)
+    .leftJoin(catalog.progress)
     .on(b.ID.eq(r.BOOK_ID))
     .and(readProgressCondition(userId))
     .where(b.SERIES_ID.eq(seriesId))
