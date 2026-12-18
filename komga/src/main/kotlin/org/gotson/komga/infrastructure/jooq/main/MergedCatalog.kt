@@ -1,8 +1,11 @@
 package org.gotson.komga.infrastructure.jooq.main
 
+import io.github.oshai.kotlinlogging.KotlinLogging
 import org.jooq.DSLContext
 import org.jooq.Query
 import java.net.URI
+
+private val logger = KotlinLogging.logger {}
 
 data class MergePreview(
   val seriesId: String,
@@ -38,15 +41,17 @@ private val sourceLanguage = Regex("""\(([a-zA-Z]{2,3}(?:[-_][a-zA-Z]+)?)\)$""")
 internal class MergedCatalog(private val db: DSLContext) {
   fun refresh(): Boolean {
     if (db.fetchOne("select 1 from MERGE_DIRTY limit 1") != null) {
+      val summaries = mutableListOf<String>()
       db.transaction { config ->
         val tx = config.dsl()
         tx.execute("update MERGE_DIRTY set LIBRARY_ID = LIBRARY_ID")
         for (row in tx.fetch("select LIBRARY_ID from MERGE_DIRTY")) {
           val id = row.get(0).toString()
-          rebuild(tx, id, false)
+          rebuild(tx, id, false) { summaries.add(it) }
           tx.execute("delete from MERGE_DIRTY where LIBRARY_ID = ?", id)
         }
       }
+      summaries.forEach { summary -> logger.info { summary } }
     }
     return db.fetchOne("select 1 from MERGE_SERIES limit 1") != null
   }
@@ -57,8 +62,9 @@ internal class MergedCatalog(private val db: DSLContext) {
     tx: DSLContext,
     id: String,
     preview: Boolean,
+    onComplete: (String) -> Unit = {},
   ): List<MergePreview> {
-    val settings = tx.fetchOne("select MERGE_DUPLICATE_SERIES, MERGE_SOURCE_PRIORITY, MERGE_SERIES_RULES from LIBRARY where ID = ?", id) ?: return emptyList()
+    val settings = tx.fetchOne("select MERGE_DUPLICATE_SERIES, MERGE_SOURCE_PRIORITY, MERGE_SERIES_RULES, NAME from LIBRARY where ID = ?", id) ?: return emptyList()
     val priority = settings.get(1).toString().split(',').map { it.trim() }.filter { it.isNotEmpty() }
     val rules =
       settings.get(2).toString().lineSequence().filter { '=' in it }
@@ -114,6 +120,7 @@ internal class MergedCatalog(private val db: DSLContext) {
 
     val result = mutableListOf<MergePreview>()
     val statements = mutableListOf<Query>()
+    var visibleChapters = 0
     for (group in groups) {
       val root = group.minWith(compareBy<Edition>({ it.id !in previous }, { it.id }))
       val updated = group.maxOf { it.updated }
@@ -127,6 +134,7 @@ internal class MergedCatalog(private val db: DSLContext) {
           else -> listOf(live + candidates.filter { it.deleted })
         }
       }.sortedWith(compareBy({ it.first().key?.volume }, { it.first().key?.number ?: it.first().ordinal.toBigDecimal() }, { it.first().key?.special }, { it.first().id }))
+      visibleChapters += chapters.size
       for (edition in group) {
         result += MergePreview(edition.id, edition.title, edition.source, root.id, chapters.size)
         if (!preview) statements += tx.query("insert into MERGE_SERIES values (?, ?, ?, ?, ?)", edition.id, root.id, id, chapters.size, updated)
@@ -143,6 +151,14 @@ internal class MergedCatalog(private val db: DSLContext) {
       }
     }
     statements.chunked(500).forEach { tx.batch(it).execute() }
+    if (!preview) {
+      val duplicates = copies.values.sumOf { books -> books.count { !it.deleted } } - visibleChapters
+      onComplete(
+        "Series merge and chapter deduplication complete for ${settings.get(3)}. " +
+          "Source series merged: ${members.size}. Unified series: ${groups.size}. " +
+          "Duplicate chapter copies hidden: $duplicates. Chapters in merged groups: $visibleChapters.",
+      )
+    }
     return result + editions.filter { it.id !in members }.map { MergePreview(it.id, it.title, it.source, it.id, 0) }
   }
 }

@@ -24,6 +24,8 @@ Remove a rule to restore automatic matching. Save before reopening the preview. 
 
 The library creation and update APIs accept `mergeDuplicateSeries` (boolean), `mergeSourcePriority` (string) and `mergeSeriesRules` (multiline string). Administrators can GET `/api/v1/libraries/{libraryId}/merge-preview`. The preview doesn't change the catalog.
 
+After the first catalog request that rebuilds a changed library, look for `Series merge and chapter deduplication complete` in the server log. Counts describe the current merged groups only. They exclude trashed copies and are not changes since the previous scan. Previews and unchanged scans do not produce this line.
+
 ## Matching and reading
 
 * Matching is local to a library. It uses the current series metadata title, initially the folder name, with Unicode NFKC normalization, lowercasing and whitespace folding. Punctuation, sequel numbers and subtitles stay significant. An exact title can still collide. Exclude unrelated editions manually.
